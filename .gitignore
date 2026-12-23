@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+historico/
+*.bak
+*.tmp
+# Modelos e desenhos: nunca publicar por engano
+*.SLDPRT
+*.SLDASM
+*.SLDDRW
+*.STEP
+*.stp
+*.dwg
+*.dxf
