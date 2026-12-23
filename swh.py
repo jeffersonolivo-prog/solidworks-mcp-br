@@ -508,7 +508,7 @@ def extrudar(profundidade, plano_medio=False, inverter=False, mesclar=True,
     single = profundidade2 is None
     fm = m.FeatureManager
     return _nova_feature(m, lambda: fm.FeatureExtrusion2(
-        single, inverter, False, t1, C.swEndCondBlind, d1, d2,
+        single, False, bool(inverter), t1, C.swEndCondBlind, d1, d2,
         False, False, False, False, 0.0, 0.0, False, False, False, False,
         mesclar, True, True, 0, 0.0, False), "Extrusão")
 
@@ -527,7 +527,7 @@ def cortar(profundidade=None, inverter=False, ambos_lados=False, esboco_nome=Non
         t1, d = (C.swEndCondMidPlane if ambos_lados else C.swEndCondBlind), mm(profundidade)
     fm = m.FeatureManager
     return _nova_feature(m, lambda: fm.FeatureCut4(
-        um_lado, inverter, False, t1, t2, d, d, False, False, False, False, 0.0, 0.0,
+        um_lado, False, bool(inverter), t1, t2, d, d, False, False, False, False, 0.0, 0.0,
         False, False, False, False, False, True, True, True, True, False,
         0, 0.0, False, False), "Corte")
 
@@ -1036,6 +1036,11 @@ def furo(tipo, tamanho, posicoes, profundidade=None, profundidade_rosca=None, m=
     p0 = [mm(v) for v in posicoes[0]]
     face_em(*posicoes[0], tol_mm=0.5, m=m)  # valida que o ponto está numa face
     fm = m.FeatureManager
+    if tipo == "roscado" and profundidade is None:
+        # rosca "passante por tudo" sai com a broca errada pela API (SW 2023): usa rosca cega que
+        # atravessa a peça inteira
+        profundidade = math.dist(*(caixa(m)[k] for k in ("min", "max"))) + 5
+        profundidade_rosca = profundidade_rosca or profundidade - 1
     cego = profundidade is not None
     fim = C.swEndCondBlind if cego else C.swEndCondThroughAll
     estado = {}
@@ -1098,6 +1103,11 @@ def furo(tipo, tamanho, posicoes, profundidade=None, profundidade_rosca=None, m=
     reais = [[round((o[k] + q.X * xa[k] + q.Y * ya[k]) * 1000, 3) for k in range(3)]
              for q in list(call(sk, "GetSketchPoints2"))]
     erros = [e for e in erros_reconstrucao(m) if e["feature"] == nome]
+    nominal = "".join(ch for ch in str(tamanho).replace(",", ".").lower().split("x")[0] if ch.isdigit() or ch == ".")
+    maior = max([f["raio_mm"] * 2 for f in faces_info(m) if f.get("feature") == nome and f.get("raio_mm")] or [0])
+    if nominal and maior > 2.6 * float(nominal):
+        m.EditUndo2(1)
+        raise RuntimeError(f"O furo {tamanho} saiu com diâmetro {maior:.1f} mm e foi desfeito. Confira a árvore.")
     return {"feature": nome, "tamanho": estado.get("tamanho"), "posicoes_mm": reais, "erros": erros}
 
 
